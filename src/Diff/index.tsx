@@ -59,8 +59,7 @@ function setUserSelectStyle(element: Element, selectable: boolean) {
 }
 
 function defaultRenderChildren(hunks: HunkData[]) {
-    const key = (hunk: HunkData) => `-${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines}`;
-    return hunks.map(hunk => <Hunk key={key(hunk)} hunk={hunk} />);
+    return hunks.map(hunk => <Hunk key={hunk.id} hunk={hunk} />);
 }
 
 function Diff(props: DiffProps) {

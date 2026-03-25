@@ -192,19 +192,19 @@ export default function DiffView(props: Props) {
         const decorationElement = oldSource
             ? (
                 <UnfoldCollapsed
-                    key={`decoration-${hunk.content}`}
+                    key={`decoration-${hunk.id}`}
                     previousHunk={previousElement && previousElement.props.hunk}
                     currentHunk={hunk}
                     linesCount={linesCount}
                     onExpand={expandRange}
                 />
             )
-            : <HunkInfo key={`decoration-${hunk.content}`} hunk={hunk} />;
+            : <HunkInfo key={`decoration-${hunk.id}`} hunk={hunk} />;
         children.push(decorationElement);
 
         const hunkElement = (
             <Hunk
-                key={`hunk-${hunk.content}`}
+                key={hunk.id}
                 hunk={hunk}
             />
         );

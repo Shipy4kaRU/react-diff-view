@@ -2,6 +2,7 @@ import {findLastIndex} from 'lodash';
 import {ChangeData, HunkData, isDelete, isInsert, isNormal} from '../parse';
 import {computeLineNumberFactory} from './factory';
 import {last} from './util';
+import {nanoid} from 'nanoid';
 
 const computeOldLineNumber = computeLineNumberFactory('old');
 
@@ -15,7 +16,7 @@ interface HunkMayBePlain extends HunkData {
     isPlain?: boolean;
 }
 
-function createHunkFromChanges(changes: ChangeData[]): HunkMayBePlain | null {
+function createHunkFromChanges(changes: ChangeData[], id?: string): HunkMayBePlain | null {
     if (!changes.length) {
         return null;
     }
@@ -62,6 +63,7 @@ function createHunkFromChanges(changes: ChangeData[]): HunkMayBePlain | null {
         ...hunk,
         content: `@@ -${oldStart},${oldLines} +${newStart},${newLines}`,
         changes: changes,
+        id: id ?? nanoid(),
     };
 }
 
@@ -80,7 +82,7 @@ export function textLinesToHunk(lines: string[], oldStartLine: number, newStartL
     return createHunkFromChanges(changes);
 }
 
-function sliceHunk({changes}: HunkData, oldStartLine: number, oldEndLine?: number): HunkMayBePlain | null {
+function sliceHunk({changes}: HunkData, oldStartLine: number, oldEndLine?: number, id?: string): HunkMayBePlain | null {
     const changeIndex = changes.findIndex(change => computeOldLineNumber(change) >= oldStartLine);
 
     if (changeIndex === -1) {
@@ -101,13 +103,28 @@ function sliceHunk({changes}: HunkData, oldStartLine: number, oldEndLine?: numbe
     if (oldEndLine === undefined) {
         const slicedChanges = changes.slice(startIndex);
 
-        return createHunkFromChanges(slicedChanges);
+        return createHunkFromChanges(slicedChanges, id);
     }
 
     const endIndex = findLastIndex(changes, change => computeOldLineNumber(change) <= oldEndLine);
     const slicedChanges = changes.slice(startIndex, endIndex === -1 ? undefined : endIndex);
 
-    return createHunkFromChanges(slicedChanges);
+    return createHunkFromChanges(slicedChanges, id);
+}
+
+function neighborMergeId(previousHunk: HunkMayBePlain, nextHunk: HunkMayBePlain): string | undefined {
+    const prevPlain = previousHunk.isPlain === true;
+    const nextPlain = nextHunk.isPlain === true;
+
+    if (prevPlain && !nextPlain) {
+        return nextHunk.id ?? previousHunk.id;
+    }
+
+    if (!prevPlain && nextPlain) {
+        return previousHunk.id ?? nextHunk.id;
+    }
+
+    return previousHunk.id ?? nextHunk.id;
 }
 
 function mergeHunk(previousHunk: HunkMayBePlain | null, nextHunk: HunkMayBePlain | null): HunkData | null {
@@ -124,15 +141,18 @@ function mergeHunk(previousHunk: HunkMayBePlain | null, nextHunk: HunkMayBePlain
 
     // They are just neighboring, simply concat changes and adjust lines count
     if (previousEnd + 1 === nextStart) {
-        return createHunkFromChanges([...previousHunk.changes, ...nextHunk.changes]);
+        return createHunkFromChanges(
+            [...previousHunk.changes, ...nextHunk.changes],
+            neighborMergeId(previousHunk, nextHunk)
+        );
     }
 
     // It is possible that `previousHunk` entirely **contains** `nextHunk`,
     // and if we are merging a fake hunk with a valid hunk, we need to replace `nextHunk`'s corresponding range
     if (previousStart <= nextStart && previousEnd >= nextEnd) {
         if (previousHunk.isPlain && !nextHunk.isPlain) {
-            const head = sliceHunk(previousHunk, previousStart, nextStart);
-            const tail = sliceHunk(previousHunk, nextEnd + 1);
+            const head = sliceHunk(previousHunk, previousStart, nextStart, previousHunk.id);
+            const tail = sliceHunk(previousHunk, nextEnd + 1, undefined, previousHunk.id);
             return mergeHunk(mergeHunk(head, nextHunk), tail);
         }
 
@@ -141,11 +161,11 @@ function mergeHunk(previousHunk: HunkMayBePlain | null, nextHunk: HunkMayBePlain
 
     // The 2 hunks have some overlapping, we need to slice the fake one in order to preserve non-normal changes
     if (previousHunk.isPlain) {
-        const head = sliceHunk(previousHunk, previousStart, nextStart);
+        const head = sliceHunk(previousHunk, previousStart, nextStart, previousHunk.id);
         return mergeHunk(head, nextHunk);
     }
 
-    const tail = sliceHunk(nextHunk, previousEnd + 1);
+    const tail = sliceHunk(nextHunk, previousEnd + 1, undefined, nextHunk.id);
     return mergeHunk(previousHunk, tail);
 }
 

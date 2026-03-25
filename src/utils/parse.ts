@@ -1,4 +1,5 @@
 import parser, {Change, DeleteChange, File, Hunk, InsertChange, NormalChange} from 'gitdiff-parser';
+import {nanoid} from 'nanoid';
 
 export function isInsert(change: Change): change is InsertChange {
     return change.type === 'insert';
@@ -52,6 +53,7 @@ function mapHunk(hunk: Hunk, options: ParseOptions) {
         ...hunk,
         isPlain: false,
         changes: changes,
+        id: nanoid(),
     };
 }
 
